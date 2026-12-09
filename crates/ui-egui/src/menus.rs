@@ -170,6 +170,7 @@ const PAGES: &[&str] = &[
     "page.organize",
     SEP,
     "page.insert_blank",
+    "page.note_area",
     "page.insert",
     "page.replace",
     "page.extract",

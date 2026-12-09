@@ -1,0 +1,11 @@
+# German strings for the note-area feature of this fork, appended to craft-i18n locales/de/pdfcraft.tsv
+# by .github/workflows/windows-notes.yml. Columns: context <TAB> English <TAB> German.
+	Add note area…	Notizbereich hinzufügen…
+	Add note area	Notizbereich hinzufügen
+	Add note areas	Notizbereiche hinzufügen
+	Lined	Liniert
+	Squared	Kariert
+	As wide as the page	So breit wie die Seite
+	Custom width	Eigene Breite
+	Width in millimetres:	Breite in Millimetern:
+	Each page is widened to the right by an empty area for notes. Write in it with the comment tools; Undo takes it away.	Jede Seite wird nach rechts um einen leeren Bereich für Notizen verbreitert. Schreibe darin mit den Kommentarwerkzeugen; Rückgängig entfernt ihn wieder.

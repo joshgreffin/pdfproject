@@ -14,7 +14,7 @@ use craft::ui::patterns::form_dialogs::{DialogFields, FieldValue, HostedParamDia
 use craft::ui::pickers::Select;
 use craft::ui::runtime::env::Label;
 use craft::ui::runtime::memory::SaveKey;
-use pdfcraft_engine::{Edit, LabelStyle, PageOrientation, PageParity};
+use pdfcraft_engine::{Edit, LabelStyle, NoteArea, NotePaper, PageOrientation, PageParity};
 
 use crate::i18n::fmt;
 use crate::workflows::files::{ExtractOptions, PickTarget, SplitPlan, pages_to_extract, strip_pdf};
@@ -25,6 +25,7 @@ const EXTRACT: &str = "page.extract";
 const ROTATE: &str = "page.rotate_dialog";
 const NUMBER: &str = "page.number";
 const REPLACE: &str = "page.replace";
+const NOTE_AREA: &str = "page.note_area";
 
 /// `(id, label)` options of a radio or choice row.
 fn options(items: &[(&str, &str)]) -> Vec<(String, Label)> {
@@ -219,6 +220,45 @@ fn rotate_dialog<'b>(fields: &'b mut DialogFields, count: usize, current: usize)
         .values(Bind::bound(fields))
 }
 
+/// Points in a millimetre.
+const PT_PER_MM: f64 = 72.0 / 25.4;
+
+/// Add note area: which pages, how wide and on what paper.
+fn note_area_dialog<'b>(fields: &'b mut DialogFields, count: usize, current: usize) -> ParamDialog<'b> {
+    let valid = PageRangeOptions::value(fields, "pages").is_some();
+    let params = vec![
+        PageRangeOptions::param("pages", tl!("Pages:"), count, current, PageRangeChoices::SelectedFromTo),
+        Param::new(
+            "width",
+            tl!("Width:"),
+            ParamKind::choice(options(&[("page", tl!("As wide as the page")), ("custom", tl!("Custom width"))]), Some("page".into())),
+        ),
+        Param::new("mm", tl!("Width in millimetres:"), ParamKind::number(Some(13.0), Some(2000.0), 210.0, 1.0, 0)).enabled_when("width", "custom"),
+        Param::new(
+            "paper",
+            tl!("Paper:"),
+            ParamKind::choice(
+                options(&[("lined", tl!("Lined")), ("squared", tl!("Squared")), ("dotted", tl!("Dotted")), ("blank", tl!("Blank"))]),
+                Some("lined".into()),
+            ),
+        ),
+    ];
+    ParamDialog::new(NOTE_AREA, tl!("Add note area"), params)
+        .caption_column(true)
+        .ok_label(tl!("Add").into())
+        .ok_enabled(valid)
+        .footer_note(tl!("Each page is widened to the right by an empty area for notes. Write in it with the comment tools; Undo takes it away."))
+        .remember(SaveKey::new("pdfcraft.page_note_area"))
+        .values(Bind::bound(fields))
+}
+
+/// The note area the answered Add note area dialog asks for.
+fn note_area_of(fields: &DialogFields) -> NoteArea {
+    let width = (fields.text("width") == Some("custom")).then(|| fields.number("mm").unwrap_or(210.0).max(13.0) * PT_PER_MM);
+    let paper = fields.text("paper").and_then(NotePaper::from_name).unwrap_or_default();
+    NoteArea { width, paper }
+}
+
 /// The label styles Number pages offers.
 const STYLES: [(&str, LabelStyle, &str); 6] = [
     ("decimal", LabelStyle::Decimal, "1, 2, 3"),
@@ -386,6 +426,16 @@ impl PdfCraftApp {
         self.open_page_dialog(ctx, ROTATE, vec![("pages", range)], move |fields| rotate_dialog(fields, count, current));
     }
 
+    /// Show Add note area over the selected pages, or all of them when none are selected.
+    pub fn open_note_area(&mut self, ctx: &egui::Context) {
+        let Some((i, id)) = self.active_ids() else { return };
+        let count = self.session.get(id).map_or(1, |d| d.info.pages.len());
+        let current = self.views[i].current();
+        let scope = if self.views[i].selected.items.is_empty() { PageScope::All } else { PageScope::Selection };
+        let range = PageRangeOptions::field_value(&PageRange { scope, ..PageRange::default() });
+        self.open_page_dialog(ctx, NOTE_AREA, vec![("pages", range)], move |fields| note_area_dialog(fields, count, current));
+    }
+
     /// Show Number pages over the selected pages (or the current one).
     pub fn open_number_pages(&mut self, ctx: &egui::Context) {
         let Some((i, id)) = self.active_ids() else { return };
@@ -458,6 +508,16 @@ impl PdfCraftApp {
             let base = range.pages(count, self.views[i].current(), &self.views[i].target_pages());
 
             self.rotate_pages(ctx, degrees_of(&result.fields), base, parity_of(range.subset), orientation_of(&result.fields));
+        }
+        if let Some(result) = self.answered(ctx, NOTE_AREA)
+            && let Some(range) = PageRangeOptions::value(&result.fields, "pages")
+            && let Some((i, id)) = self.active_ids()
+        {
+            let count = self.session.get(id).map_or(0, |d| d.info.pages.len());
+            let pages = range.pages(count, self.views[i].current(), &self.views[i].target_pages());
+            if !pages.is_empty() {
+                self.apply_edit(ctx, Edit::AddNoteArea { pages, area: note_area_of(&result.fields) });
+            }
         }
         if let Some(result) = self.answered(ctx, NUMBER) {
             let (from, to) = span(&result.fields);

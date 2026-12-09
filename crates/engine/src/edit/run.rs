@@ -115,6 +115,7 @@ pub(crate) fn check_permission(edit: &Edit, p: &pdfcraft_cos::Permissions) -> Re
         | Edit::AddPrinterMarks { .. }
         | Edit::AddWatermark { .. }
         | Edit::AddBackground { .. }
+        | Edit::AddNoteArea { .. }
         | Edit::RemoveMarks { .. }
         | Edit::AddField { .. }
         | Edit::ApplyRedactions { .. }
@@ -1004,6 +1005,9 @@ pub(crate) fn run_edit(doc: &mut pdfcraft_cos::Document, edit: &Edit, cx: &mut E
                 s.source = Some(mark_source(doc, f)?);
             }
             pdfcraft_edit::add_background(doc, pages, &s, *replace)?
+        }
+        Edit::AddNoteArea { pages, area } => {
+            pdfcraft_edit::add_note_area(doc, pages, area)?;
         }
         Edit::RemoveMarks { kind } => {
             let n = pdfcraft_model::pages(doc).len();

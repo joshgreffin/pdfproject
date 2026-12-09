@@ -1247,6 +1247,21 @@ pub fn tools() -> Vec<ToolDef> {
             &["doc"],
         )),
         t(
+            "page_add_note_area",
+            "Add note area",
+            "Widen pages to the right, as they are shown, by an area to write notes in: the page's content, comments and links stay, the page boxes grow on the side shown on the right (rotated pages included), and the area is painted white with a paper pattern. Then ink, text boxes and other comments go on it as on the rest of the page. Returns page_sizes. Undoable.",
+        )
+        .cmd("page.note_area")
+        .with(schema(
+            json!({
+                "doc": doc(),
+                "pages": pages("to widen (default: all)"),
+                "width": { "type": "number", "minimum": 36, "description": "Width of the note area in points (default: each page's own displayed width, a note page as large as the page beside it)." },
+                "paper": { "type": "string", "enum": ["lined", "squared", "dotted", "blank"], "description": "Pattern of the area: lined (8 mm rules, the default), squared (5 mm), dotted (5 mm) or blank." },
+            }),
+            &["doc"],
+        )),
+        t(
             "page_set_box",
             "Set page boxes / crop",
             "Set a page box (crop by default; also trim, bleed, art, media) on pages: either margins from the media box [left, bottom, right, top] in default user-space units of the unrotated page (not points when the page has /UserUnit), or an absolute rect in points from the top-left of the displayed page. Omit both to reset the box to its default. Undoable.",

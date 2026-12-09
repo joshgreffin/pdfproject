@@ -67,6 +67,8 @@ pub use text::{
 };
 pub mod printer_marks;
 pub use printer_marks::{PrinterMarks, add_printer_marks};
+pub mod note_area;
+pub use note_area::{NoteArea, NotePaper, add_note_area};
 mod colour;
 pub mod convert_colours;
 pub mod hairlines;

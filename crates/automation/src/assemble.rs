@@ -164,6 +164,25 @@ impl Automation {
         Ok(out)
     }
 
+    pub(crate) fn page_add_note_area(&mut self, a: &Args) -> Result<Value> {
+        use pdfcraft_engine::{NoteArea, NotePaper};
+        let n = self.doc(a)?.info.pages.len();
+        let pages = match a.opt_ints("pages")? {
+            Some(_) => self.pages(a, "pages")?,
+            None => (0..n).collect(),
+        };
+        let paper = match a.opt_str("paper")? {
+            None => NotePaper::default(),
+            Some(p) => {
+                NotePaper::from_name(p).ok_or_else(|| ToolError::InvalidArgs(format!("unknown paper {p:?}: lined, squared, dotted or blank")))?
+            }
+        };
+        let width = a.opt_num("width")?;
+        let mut out = self.apply(a, Edit::AddNoteArea { pages, area: NoteArea { width, paper } })?;
+        out["page_sizes"] = json!(self.doc(a)?.info.pages.iter().map(|p| [p.width, p.height]).collect::<Vec<_>>());
+        Ok(out)
+    }
+
     pub(crate) fn insert_blank(&mut self, a: &Args) -> Result<Value> {
         let doc = self.doc(a)?;
         let at = self.position(a, "at")?;
