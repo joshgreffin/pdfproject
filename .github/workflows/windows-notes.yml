@@ -1,0 +1,88 @@
+name: Windows build (note area fork)
+
+# Builds an unsigned, portable Windows x64 ZIP of this fork, with the German strings for the
+# note-area feature added to the pinned craft-i18n catalog. Start it under Actions ▸
+# "Windows build (note area fork)" ▸ Run workflow; it also runs on every push to the notes branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: [notes]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pdfcraft
+          persist-credentials: false
+
+      - name: Read the pinned craft-i18n and craft-fonts revisions
+        id: pins
+        shell: bash
+        run: |
+          echo "i18n=$(tr -d '[:space:]' < pdfcraft/craft-i18n.rev)" >> "$GITHUB_OUTPUT"
+          # The craft-fonts commit the upstream release builds use (see .github/workflows/ci.yml).
+          echo "fonts=$(grep -m1 -o 'craft-fonts-ref: [0-9a-f]\{40\}' pdfcraft/.github/workflows/ci.yml | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ steps.pins.outputs.i18n }}
+          path: craft-i18n
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: storytold/craft-fonts
+          ref: ${{ steps.pins.outputs.fonts }}
+          path: craft-fonts
+          persist-credentials: false
+
+      - name: Add the German note-area strings
+        shell: bash
+        run: |
+          grep -v '^#' pdfcraft/packaging/notes/de.tsv >> craft-i18n/locales/de/pdfcraft.tsv
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: pdfcraft
+
+      - name: Build PdfCraft
+        working-directory: pdfcraft
+        shell: pwsh
+        env:
+          CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+          CRAFT_I18N_REQUIRED: "1"
+          CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+        run: cargo build --release --locked -p pdfcraft --target x86_64-pc-windows-msvc
+
+      - name: Package a portable ZIP
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'PdfCraft-Notizen'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          Copy-Item pdfcraft/target/x86_64-pc-windows-msvc/release/pdfcraft.exe $out
+          Copy-Item pdfcraft/packaging/windows/portable.txt $out
+          foreach ($n in 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'NOTICE', 'ATTRIBUTION.md') {
+            if (Test-Path "pdfcraft/$n") { Copy-Item "pdfcraft/$n" $out }
+          }
+          foreach ($family in Get-ChildItem craft-fonts/fonts -Directory) {
+            $license = Join-Path $family.FullName 'OFL.txt'
+            if (Test-Path $license) { Copy-Item $license (Join-Path $out "OFL-$($family.Name).txt") }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PdfCraft-Notizen-windows-x64
+          path: ${{ runner.temp }}/PdfCraft-Notizen
+          if-no-files-found: error
+          retention-days: 30
