@@ -7,6 +7,8 @@ on:
   workflow_dispatch:
   push:
     branches: [notes]
+    # Changing only the workflows rebuilds nothing; start a build by hand under Actions then.
+    paths-ignore: ['.github/workflows/**']
 
 permissions:
   contents: read

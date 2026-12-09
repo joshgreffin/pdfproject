@@ -1,0 +1,48 @@
+name: Publish Windows download (note area fork)
+
+# Puts the ZIP of the newest successful "Windows build (note area fork)" run on the Releases page,
+# where it downloads with one click and without signing in. Runs when this file changes on the notes
+# branch, or by hand under Actions.
+on:
+  workflow_dispatch:
+  push:
+    branches: [notes]
+    paths: ['.github/workflows/publish-notes.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find the newest successful Windows build
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh run list -R "$GITHUB_REPOSITORY" --workflow windows-notes.yml --branch notes --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          test -n "$id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: PdfCraft-Notizen-windows-x64
+          path: PdfCraft-Notizen
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+
+      - name: Zip it
+        run: cd PdfCraft-Notizen && zip -qr ../PdfCraft-Notizen-windows-x64.zip .
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: notizen-${{ steps.run.outputs.id }}
+          name: PdfCraft mit Notizbereich (Windows x64)
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: PdfCraft-Notizen-windows-x64.zip
+          body: |
+            Portable Windows-Version mit „Seiten > Notizbereich hinzufügen…“.
+            ZIP herunterladen, entpacken, pdfcraft.exe starten. Nicht signiert: Bei der SmartScreen-Warnung „Weitere Informationen“ und dann „Trotzdem ausführen“ wählen.
